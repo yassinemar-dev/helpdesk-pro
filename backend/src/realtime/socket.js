@@ -13,7 +13,11 @@ async function socketAuth(socket, next) {
       throw new Error("Unauthorized");
     }
 
-    const cookies = cookie.parse(cookieHeader);
+    const parseCookie =
+      typeof cookie.parseCookie === "function"
+        ? cookie.parseCookie
+        : cookie.parse;
+    const cookies = parseCookie(cookieHeader);
     const token = cookies.token;
     if (!token) {
       throw new Error("Unauthorized");
