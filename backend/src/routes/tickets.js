@@ -3,6 +3,7 @@ const express = require("express");
 const { HttpError } = require("../utils/http-error");
 const { requireAuth, requireRole } = require("../middleware/auth");
 const ticketsService = require("../services/tickets");
+const commentsService = require("../services/comments");
 
 const router = express.Router();
 
@@ -79,6 +80,25 @@ router.post(
     const { technicianId } = req.body || {};
     const ticket = await ticketsService.assignTicket(req.user, id, technicianId);
     return res.status(200).json({ ticket });
+  })
+);
+
+router.get(
+  "/:id/comments",
+  asyncHandler(async (req, res) => {
+    const id = parseTicketId(req);
+    const comments = await commentsService.listComments(req.user, id);
+    return res.status(200).json({ comments });
+  })
+);
+
+router.post(
+  "/:id/comments",
+  asyncHandler(async (req, res) => {
+    const id = parseTicketId(req);
+    const { body } = req.body || {};
+    const comment = await commentsService.createComment(req.user, id, { body });
+    return res.status(201).json({ comment });
   })
 );
 
