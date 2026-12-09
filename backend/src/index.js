@@ -4,6 +4,7 @@ const express = require("express");
 const cors = require("cors");
 const cookieParser = require("cookie-parser");
 const pool = require("./db");
+const authRoutes = require("./routes/auth");
 
 const app = express();
 
@@ -24,6 +25,14 @@ app.get("/api/health", async (_req, res) => {
     console.error("Health check database query failed:", err.message);
     res.status(503).json({ status: "error", db: "disconnected" });
   }
+});
+
+app.use("/api/auth", authRoutes);
+
+// Global error handler: log server-side, never leak details to clients.
+app.use((err, _req, res, _next) => {
+  console.error(err);
+  res.status(500).json({ error: "Internal server error" });
 });
 
 const PORT = process.env.PORT || 4000;
