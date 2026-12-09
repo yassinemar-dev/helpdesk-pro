@@ -8,6 +8,7 @@ const cookieParser = require("cookie-parser");
 const pool = require("./db");
 const authRoutes = require("./routes/auth");
 const ticketRoutes = require("./routes/tickets");
+const notificationRoutes = require("./routes/notifications");
 const { HttpError } = require("./utils/http-error");
 const { initSocket } = require("./realtime/socket");
 
@@ -34,6 +35,7 @@ app.get("/api/health", async (_req, res) => {
 
 app.use("/api/auth", authRoutes);
 app.use("/api/tickets", ticketRoutes);
+app.use("/api/notifications", notificationRoutes);
 
 // Global error handler: HttpError carries its own status/message; everything
 // else is logged server-side and returned as a generic 500.
