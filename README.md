@@ -53,6 +53,39 @@ The backend runs on `http://localhost:4000` by default. Authentication uses a JW
 
 A `user` object is `{ id, name, email, role }` and never includes the password hash. Registration rules: name required (max 100 chars), email must be valid (stored trimmed and lowercased), password 8–72 characters. New accounts always get the `user` role.
 
+### Ticket endpoints
+
+All ticket endpoints require authentication (the `token` cookie). A `ticket` object includes `created_by_name` and `assigned_to_name`. Invalid/non-positive ticket ids return `400`; tickets that do not exist or are not visible to the caller return `404 { error: "Ticket not found" }`.
+
+| Method | Path                         | Body / query                                                                 | Responses                                                                 |
+| ------ | ---------------------------- | ---------------------------------------------------------------------------- | ------------------------------------------------------------------------- |
+| GET    | `/api/tickets`               | Query: `?status=&priority=&page=&limit=` (`page` ≥ 1, `limit` 1–50, default 20) | `200 { tickets, page, limit, total }`, newest first |
+| POST   | `/api/tickets`               | `{ title, description, priority? }` (title 1–200 chars, description non-empty, max 5000; priority defaults to `medium`) | `201 { ticket }`; `400 { error }` on invalid input |
+| GET    | `/api/tickets/:id`           | —                                                                            | `200 { ticket }`; `404` if not found or not visible |
+| PATCH  | `/api/tickets/:id`           | Any of `{ title, description, priority, status }` (role-dependent, see below) | `200 { ticket }`; `400` on invalid values/transitions; `403` on forbidden fields; `404` if not visible |
+| POST   | `/api/tickets/:id/assign`    | `{ technicianId? }` — optional when a technician claims a ticket for themselves; required for admins | `200 { ticket }`; `400` if the target is not a technician or the ticket cannot be claimed; `403` for regular users |
+| GET    | `/api/tickets/:id/comments`  | —                                                                            | `200 { comments }`, oldest first, each with `user_name` and `user_role`; `404` if the ticket is not visible |
+| POST   | `/api/tickets/:id/comments`  | `{ body }` (1–2000 chars)                                                    | `201 { comment }`; `400` on invalid body; `404` if the ticket is not visible |
+| DELETE | `/api/tickets/:id`           | — (admin only)                                                               | `204`; `403` for non-admins; `404` if not found |
+
+### Ticket permissions and visibility
+
+Visibility depends on role: regular users only see tickets they created, technicians see tickets assigned to them plus unassigned tickets, and admins see all tickets.
+
+| Action                             | `user`                                  | `technician`                                        | `admin`                          |
+| ---------------------------------- | --------------------------------------- | --------------------------------------------------- | -------------------------------- |
+| Create ticket                      | Yes                                     | Yes                                                 | Yes                              |
+| List / view tickets                | Own only                                | Assigned to me or unassigned                        | All                              |
+| Edit title / description / priority | Own ticket, only while `open`          | No                                                  | Any ticket                       |
+| Change status                      | Only `resolved → closed` on own ticket  | Only on tickets assigned to me                      | Any ticket                       |
+| Assign / claim                     | No                                      | Claim an unassigned `open` ticket for myself (sets `in_progress`) | Assign any ticket to a technician |
+| Delete ticket                      | No                                      | No                                                  | Yes                              |
+| Read / post comments               | On tickets I can view                   | On tickets I can view                               | On any ticket                    |
+
+### Status transitions
+
+Allowed transitions are `open → in_progress`, `in_progress → resolved`, `resolved → closed`, and `resolved → in_progress` (reopen). Any other status change returns `400`.
+
 ### Creating an admin
 
 ```sh
