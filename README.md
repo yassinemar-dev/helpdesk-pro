@@ -86,6 +86,41 @@ Visibility depends on role: regular users only see tickets they created, technic
 
 Allowed transitions are `open → in_progress`, `in_progress → resolved`, `resolved → closed`, and `resolved → in_progress` (reopen). Any other status change returns `400`.
 
+### Real-time notifications
+
+The backend also serves Socket.io on the same port (`http://localhost:4000`). Connections are authenticated during the handshake with the same httpOnly `token` cookie used by the HTTP API — there is no token-in-query-param auth. Connect with credentials so the browser sends the cookie; a missing/invalid cookie or unknown user is rejected with `Unauthorized`. On connect, each socket joins its own room `user:{id}`.
+
+When a notification is persisted, it is emitted to that room as a `notification:new` event whose payload is the stored notification row:
+
+```json
+{
+  "id": 1,
+  "user_id": 7,
+  "type": "ticket_created",
+  "ticket_id": 42,
+  "message": "New ticket: Printer broken",
+  "read_at": null,
+  "created_at": "2026-01-01T00:00:00.000Z"
+}
+```
+
+Notifications are stored in the database first, so events missed while offline remain available via the REST endpoints below. The actor who triggered an event never receives their own notification.
+
+| Type                     | Trigger              | Recipients                     | Message                                            |
+| ------------------------ | -------------------- | ------------------------------ | -------------------------------------------------- |
+| `ticket_created`         | Ticket created       | All technicians and admins     | `New ticket: <title>`                              |
+| `ticket_assigned`        | Ticket claimed/assigned | Ticket creator and assignee | `Ticket assigned to <assignee name>`               |
+| `ticket_status_changed`  | Ticket status changed | Ticket creator and assignee   | `Ticket status changed from <old> to <new>`        |
+| `ticket_comment`         | Comment added        | Ticket creator and assignee   | `New comment on ticket <id>: <title>`              |
+
+Notification endpoints (all require authentication):
+
+| Method | Path                            | Body / query                                          | Responses                                                                 |
+| ------ | ------------------------------- | ----------------------------------------------------- | ------------------------------------------------------------------------- |
+| GET    | `/api/notifications`            | Query: `?unread=true&page=&limit=` (`limit` max 50)   | `200 { notifications, page, limit, unreadCount }`, newest first          |
+| POST   | `/api/notifications/:id/read`   | —                                                     | `204`; `404` if the notification is not yours; `400` on invalid id        |
+| POST   | `/api/notifications/read-all`   | —                                                     | `204`                                                                       |
+
 ### Creating an admin
 
 ```sh
