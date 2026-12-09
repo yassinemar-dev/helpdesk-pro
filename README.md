@@ -12,4 +12,28 @@ HelpDesk Pro is an IT ticketing system that lets users submit support tickets, l
 
 ## Getting started
 
-_To be added in a later step._
+1. Create the database:
+
+   ```sh
+   createdb helpdesk
+   ```
+
+2. Copy the example environment file and adjust `DATABASE_URL` for your local Postgres if needed:
+
+   ```sh
+   cp backend/.env.example backend/.env
+   ```
+
+3. Install backend dependencies and run migrations:
+
+   ```sh
+   cd backend
+   npm install
+   npm run migrate
+   ```
+
+4. Start the backend in development mode:
+
+   ```sh
+   npm run dev
+   ```
