@@ -5,6 +5,8 @@ const cors = require("cors");
 const cookieParser = require("cookie-parser");
 const pool = require("./db");
 const authRoutes = require("./routes/auth");
+const ticketRoutes = require("./routes/tickets");
+const { HttpError } = require("./utils/http-error");
 
 const app = express();
 
@@ -28,11 +30,16 @@ app.get("/api/health", async (_req, res) => {
 });
 
 app.use("/api/auth", authRoutes);
+app.use("/api/tickets", ticketRoutes);
 
-// Global error handler: log server-side, never leak details to clients.
+// Global error handler: HttpError carries its own status/message; everything
+// else is logged server-side and returned as a generic 500.
 app.use((err, _req, res, _next) => {
+  if (err instanceof HttpError) {
+    return res.status(err.status).json({ error: err.message });
+  }
   console.error(err);
-  res.status(500).json({ error: "Internal server error" });
+  return res.status(500).json({ error: "Internal server error" });
 });
 
 const PORT = process.env.PORT || 4000;
