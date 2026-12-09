@@ -1,5 +1,7 @@
 require("dotenv").config();
 
+const http = require("http");
+
 const express = require("express");
 const cors = require("cors");
 const cookieParser = require("cookie-parser");
@@ -7,6 +9,7 @@ const pool = require("./db");
 const authRoutes = require("./routes/auth");
 const ticketRoutes = require("./routes/tickets");
 const { HttpError } = require("./utils/http-error");
+const { initSocket } = require("./realtime/socket");
 
 const app = express();
 
@@ -44,6 +47,9 @@ app.use((err, _req, res, _next) => {
 
 const PORT = process.env.PORT || 4000;
 
-app.listen(PORT, () => {
+const httpServer = http.createServer(app);
+initSocket(httpServer);
+
+httpServer.listen(PORT, () => {
   console.log(`HelpDesk Pro backend listening on port ${PORT}`);
 });
