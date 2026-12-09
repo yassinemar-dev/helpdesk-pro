@@ -4,11 +4,24 @@ const { HttpError } = require("../utils/http-error");
 const { requireAuth, requireRole } = require("../middleware/auth");
 const ticketsService = require("../services/tickets");
 const commentsService = require("../services/comments");
+const notificationsService = require("../services/notifications");
 
 const router = express.Router();
 
 function asyncHandler(fn) {
   return (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
+}
+
+async function notifySafely(recipientIdsOrFactory, payload, actorId) {
+  try {
+    const recipientIds =
+      typeof recipientIdsOrFactory === "function"
+        ? await recipientIdsOrFactory()
+        : recipientIdsOrFactory;
+    await notificationsService.notifyUsers(recipientIds, payload, actorId);
+  } catch (err) {
+    console.error("Failed to send notification:", err);
+  }
 }
 
 function parseTicketId(req) {
@@ -48,6 +61,15 @@ router.post(
       description,
       priority,
     });
+    await notifySafely(
+      () => notificationsService.staffIds(),
+      {
+        type: "ticket_created",
+        ticketId: ticket.id,
+        message: `New ticket: ${ticket.title}`,
+      },
+      req.user.id
+    );
     return res.status(201).json({ ticket });
   })
 );
@@ -68,7 +90,19 @@ router.patch(
   "/:id",
   asyncHandler(async (req, res) => {
     const id = parseTicketId(req);
+    const previousTicket = await ticketsService.getTicket(req.user, id);
     const ticket = await ticketsService.updateTicket(req.user, id, req.body || {});
+    if (previousTicket && ticket.status !== previousTicket.status) {
+      await notifySafely(
+        notificationsService.ticketRecipientIds(ticket),
+        {
+          type: "ticket_status_changed",
+          ticketId: ticket.id,
+          message: `Ticket status changed from ${previousTicket.status} to ${ticket.status}`,
+        },
+        req.user.id
+      );
+    }
     return res.status(200).json({ ticket });
   })
 );
@@ -79,6 +113,15 @@ router.post(
     const id = parseTicketId(req);
     const { technicianId } = req.body || {};
     const ticket = await ticketsService.assignTicket(req.user, id, technicianId);
+    await notifySafely(
+      notificationsService.ticketRecipientIds(ticket),
+      {
+        type: "ticket_assigned",
+        ticketId: ticket.id,
+        message: `Ticket assigned to ${ticket.assigned_to_name}`,
+      },
+      req.user.id
+    );
     return res.status(200).json({ ticket });
   })
 );
@@ -98,6 +141,22 @@ router.post(
     const id = parseTicketId(req);
     const { body } = req.body || {};
     const comment = await commentsService.createComment(req.user, id, { body });
+    try {
+      const ticket = await ticketsService.getTicket(req.user, id);
+      if (ticket) {
+        await notifySafely(
+          notificationsService.ticketRecipientIds(ticket),
+          {
+            type: "ticket_comment",
+            ticketId: ticket.id,
+            message: `New comment on ticket ${ticket.id}: ${ticket.title}`,
+          },
+          req.user.id
+        );
+      }
+    } catch (err) {
+      console.error("Failed to send notification:", err);
+    }
     return res.status(201).json({ comment });
   })
 );
